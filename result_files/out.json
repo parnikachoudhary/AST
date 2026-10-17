@@ -1,0 +1,32 @@
+{
+  "nodes": [
+    "Engine::Physics::Initialize",
+    "Engine::Physics::SetupWorld",
+    "main",
+    "processData",
+    "getBufferSize",
+    "calculateHash"
+  ],
+  "edges": [
+    {
+      "From": "Engine::Physics::Initialize",
+      "To": "Engine::Physics::SetupWorld"
+    },
+    {
+      "From": "main",
+      "To": "Engine::Physics::Initialize"
+    },
+    {
+      "From": "main",
+      "To": "processData"
+    },
+    {
+      "From": "getBufferSize",
+      "To": "calculateHash"
+    },
+    {
+      "From": "processData",
+      "To": "getBufferSize"
+    }
+  ]
+}

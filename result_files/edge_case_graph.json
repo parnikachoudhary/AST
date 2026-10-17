@@ -1,0 +1,22 @@
+{
+  "nodes": [
+    "main",
+    "processData",
+    "getBufferSize",
+    "calculateHash"
+  ],
+  "edges": [
+    {
+      "From": "main",
+      "To": "processData"
+    },
+    {
+      "From": "getBufferSize",
+      "To": "calculateHash"
+    },
+    {
+      "From": "processData",
+      "To": "getBufferSize"
+    }
+  ]
+}

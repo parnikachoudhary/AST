@@ -1,6 +1,9 @@
 package ast
 
-import "sync"
+import (
+	"sync"
+	"fmt"
+)
 
 type SymbolType string
 
@@ -8,6 +11,7 @@ const (
 	SymbolFunction SymbolType = "FUNCTION"
 	SymbolStruct   SymbolType = "STRUCT"
 	SymbolClass    SymbolType = "CLASS"
+	SymbolNamespace SymbolType = "NAMESPACE"
 )
 
 type Symbol struct {
@@ -20,11 +24,13 @@ type Symbol struct {
 type SymbolTable struct {
 	mu sync.RWMutex
 	Symbols map[string]Symbol
+	names map[string]bool
 }
 
 func NewSymbolTable() *SymbolTable {
 	return &SymbolTable{
 		Symbols: make(map[string]Symbol),
+		names: make(map[string]bool),
 	}
 }
 
@@ -32,14 +38,23 @@ func NewSymbolTable() *SymbolTable {
 func (st *SymbolTable) AddSymbol(sym Symbol) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	key := sym.Name + "_" + string(sym.Type)
+	key := fmt.Sprintf("%s|%s|%s|%d", sym.Name, sym.Type, sym.SourceFile, sym.LineNumber)
 	st.Symbols[key] = sym
+	st.names[sym.Name] = true
 }
 
 
-func (st* SymbolTable) HasSymbol(name string) bool{
+func (st *SymbolTable) HasSymbol(name string) bool {
 	st.mu.RLock()
 	defer st.mu.RUnlock()
-	_, exists := st.Symbols[name] 
-	return exists
+	return st.names[name]
+}
+
+type CallRelation struct {
+	Caller string `json:"caller"`
+	Callee string `json:"callee"`
+}
+
+type Parser interface {
+	ParseFile(filePath string) ([]Symbol, []CallRelation, error)
 }

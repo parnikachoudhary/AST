@@ -1,0 +1,33 @@
+{
+  "nodes": [
+    "getBufferSize",
+    "calculateHash",
+    "processData",
+    "main",
+    "Perimeter",
+    "areaSquare",
+    "calcAll"
+  ],
+  "edges": [
+    {
+      "From": "getBufferSize",
+      "To": "calculateHash"
+    },
+    {
+      "From": "processData",
+      "To": "getBufferSize"
+    },
+    {
+      "From": "main",
+      "To": "processData"
+    },
+    {
+      "From": "Perimeter",
+      "To": "areaSquare"
+    },
+    {
+      "From": "calcAll",
+      "To": "Perimeter"
+    }
+  ]
+}

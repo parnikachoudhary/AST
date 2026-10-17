@@ -6,40 +6,69 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"ast-engine/pkg/graph"
 )
 
-// Regex to capture local includes: #include "filename.h"
 var includeRegex = regexp.MustCompile(`^\s*#include\s*["<]([^">]+)[">]`)
 
-// ScanDirectory walks through the target directory :
-func ScanDirectory(rootDir string) (*graph.Graph, error) {
-	g := graph.NewGraph()
+
+type SafeGraph struct {
+	Graph *graph.Graph
+	mu    sync.Mutex
+}
+
+func NewSafeGraph() *SafeGraph {
+	return &SafeGraph{
+		Graph: graph.NewGraph(),
+	}
+}
+
+func (sg *SafeGraph) AddEdgeSafe(from, to string) {
+	sg.mu.Lock()
+	defer sg.mu.Unlock()
+	sg.Graph.AddEdge(from, to)
+}
+
+
+func ScanDirectoryConcurrent(rootDir string) (*graph.Graph, error) {
+	safeG := NewSafeGraph()
+	fileChan := make(chan string, 100)
+	var wg sync.WaitGroup
+
+
+	numWorkers := 4
+	for i := 0; i < numWorkers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for filePath := range fileChan {
+				parseFileIncludesConcurrent(filePath, safeG)
+			}
+		}()
+	}
+
 
 	err := filepath.WalkDir(rootDir, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
+		if err != nil || d.IsDir() {
 			return err
-		}
-
-		if d.IsDir() {
-			return nil
 		}
 
 		ext := strings.ToLower(filepath.Ext(path))
 		if ext == ".cpp" || ext == ".c" || ext == ".h" || ext == ".hpp" {
-			parseFileIncludes(path, g)
-
-			
+			fileChan <- path
 		}
-
 		return nil
 	})
 
-	return g, err
+	close(fileChan)
+	wg.Wait()
+
+	return safeG.Graph, err
 }
 
-func parseFileIncludes(filePath string, g *graph.Graph) {
+func parseFileIncludesConcurrent(filePath string, safeG *SafeGraph) {
 	f, err := os.Open(filePath)
 	if err != nil {
 		return
@@ -55,14 +84,12 @@ func parseFileIncludes(filePath string, g *graph.Graph) {
 
 		if len(matches) > 1 {
 			targetFile := matches[1]
-
 			if !strings.HasPrefix(line, "#include <") {
-				g.AddEdge(sourceFile, filepath.Base(targetFile))
+				safeG.AddEdgeSafe(sourceFile, filepath.Base(targetFile))
 			}
 		}
 	}
 
-	// error check
 	if err := scanner.Err(); err != nil {
 		return
 	}

@@ -9,6 +9,14 @@ import (
 	"fmt"
 )
 
+type RegexParser struct {}
+
+func NewRegexParser() *RegexParser {
+	return &RegexParser{}
+}
+
+
+
 var (
 	
 	classDeclRegex = regexp.MustCompile(`\bclass\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*([:\{]|$)`)
@@ -16,6 +24,8 @@ var (
 	structDeclRegex = regexp.MustCompile(`\bstruct\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*([:\{]|$)`)
 	
 	funcDeclRegex = regexp.MustCompile(`\b(?:[a-zA-Z_][a-zA-Z0-9_]*::)?([a-zA-Z_][a-zA-Z0-9_]*)\s*\([^;]*\)\s*(?:const\s*)?\{`)
+
+	funcCallRegex   = regexp.MustCompile(`([a-zA-Z_]\w*)\s*\(`)
 )
 
 		func ResolveScopedName(scope string, symbolName string) string {
@@ -25,16 +35,27 @@ var (
 			return symbolName
 		}
 
-func ExtractSymbols(filePath string, table *SymbolTable) error {
+func (p *RegexParser) ParseFile(filePath string) ([]Symbol, []CallRelation ,error) {
 	f, err := os.Open(filePath)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	defer f.Close()
+
+
+	var symbols []Symbol
+	var relations []CallRelation
 
 	sourceFile := filepath.Base(filePath)
 	scanner := bufio.NewScanner(f)
 	lineNum := 0
+	var currentScope string
+
+	ignored := map[string]bool{
+				"if": true, "for": true, "while": true, "switch": true,
+				"catch": true, "erase": true, "find_if": true, "base": true,
+				"length": true, "isspace": true, "explicit": true,
+			}
 
 	
 
@@ -54,7 +75,7 @@ func ExtractSymbols(filePath string, table *SymbolTable) error {
 
 			if className != "explicit" && className != "public" && className != "private" {
 				
-				table.AddSymbol(Symbol{
+				symbols = append(symbols, Symbol{
 					Name:       className,
 					Type:       SymbolClass,
 					SourceFile: sourceFile,
@@ -66,7 +87,7 @@ func ExtractSymbols(filePath string, table *SymbolTable) error {
 
 		// 2. Detect Struct Declarations
 		if matches := structDeclRegex.FindStringSubmatch(line); len(matches) > 1 {
-			table.AddSymbol(Symbol{
+			symbols = append(symbols, Symbol{
 				Name:       matches[1],
 				Type:       SymbolStruct,
 				SourceFile: sourceFile,
@@ -80,27 +101,55 @@ func ExtractSymbols(filePath string, table *SymbolTable) error {
 			funcName := matches[1]
 			
 	
-			ignored := map[string]bool{
-				"if": true, "for": true, "while": true, "switch": true,
-				"catch": true, "erase": true, "find_if": true, "base": true,
-				"length": true, "isspace": true, "explicit": true,
-			}
+			
 
 			if !ignored[funcName] {
 			
-				table.AddSymbol(Symbol{
+				scopedName := ResolveScopedName(currentScope, funcName)
+				currentScope = funcName
+				symbols = append(symbols, Symbol{
 					
-					Name:       funcName,
+					Name:       scopedName,
 					Type:       SymbolFunction,
 					SourceFile: sourceFile,
 					LineNumber: lineNum,
 				})
 			}
 		}
+
+		if currentScope != "" {
+			if matches := funcCallRegex.FindAllStringSubmatch(line, -1); matches != nil {
+				for _, match := range matches {
+					callee := match[1]
+					if callee != currentScope && !ignored[callee] {
+						relations = append(relations, CallRelation{
+							Caller: currentScope,
+							Callee: callee,
+						})
+					}
+				}
+			}
+		}
+
+		if strings.Contains(line, "}") {
+			currentScope = ""
+		}
+	}
+	return symbols, relations, scanner.Err()
+}
+
+func ExtractSymbols(filePath string, table *SymbolTable) error {
+	parser := NewRegexParser()
+	symbols, _, err := parser.ParseFile(filePath)
+
+	if err != nil {
+		return err
 	}
 
-	
+	for _, sym := range symbols {
+		table.AddSymbol(sym)
+	}
+	return nil
 
-	return scanner.Err()
 }
 

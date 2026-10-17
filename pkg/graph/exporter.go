@@ -5,14 +5,13 @@ import (
 	"os"
 )
 
-// ExportToDOT serializes the graph into Graphviz DOT syntax and writes to disk.
 func (g *Graph) ExportToDOT(filename string) error {
-	// Create or overwrite the target file
+	
 	file, err := os.Create(filename)
 	if err != nil {
 		return err
 	}
-	// defer ensures the file closes when this function finishes executing
+	
 	defer file.Close()
 
 	file.WriteString("digraph CallGraph {\n")

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"log"
 	
 
 	"ast-engine/pkg/ast"
@@ -18,6 +19,8 @@ type AnalysisResult struct {
 	SymbolGraph *graph.Graph
 	SymbolTable *ast.SymbolTable
 	FileCount int
+	Unresolved int
+	UnresolvedByName map[string]int
 	
 }
 
@@ -27,58 +30,91 @@ func isSourceFile(path string) bool {
 	return ext == ".cpp" || ext == ".hpp" || ext == ".cc" || ext == ".c" || ext == ".h"
 }
 
-func AnalyzeRepo(targetDir string) (*AnalysisResult, error) {
-	fmt.Printf("[ENGINE] Scanning directory tree recursively at: %s\n", targetDir)
-
-	// 1. Concurrent File Dependency Scan
+func AnalyzeRepo(targetDir string, p ast.Parser, workers int) (*AnalysisResult, error) {
 	fileG, err := parser.ScanDirectoryConcurrent(targetDir)
 	if err != nil {
 		return nil, fmt.Errorf("file scan failed: %w", err)
 	}
 
-	symbolTable := ast.NewSymbolTable()
-	symbolG := graph.NewGraph()
-
-	// 2. Discover all C/C++ source files dynamically
-	var sourceFiles []string
-	err = filepath.Walk(targetDir, func(path string, info os.FileInfo, err error) error {
+	var files []string
+	err = filepath.WalkDir(targetDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if !info.IsDir() && isSourceFile(path) {
-			sourceFiles = append(sourceFiles, path)
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "build", "venv", "node_modules":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if isSourceFile(path) {
+			files = append(files, path)
 		}
 		return nil
 	})
-
 	if err != nil {
-		return nil, fmt.Errorf("failed walking directory: %w", err)
+		return nil, err
 	}
 
-	fmt.Printf("[ENGINE] Found %d C/C++ source files for AST indexing.\n", len(sourceFiles))
-
-	// 3. Extract Symbols across all discovered files in parallel (Goroutines)
+	type parsed struct {
+		syms []ast.Symbol
+		rels []ast.CallRelation
+	}
+	jobs := make(chan string)
+	results := make(chan parsed)
 
 	var wg sync.WaitGroup
-	for _, file := range sourceFiles {
+	for i := 0; i < workers; i++ {
 		wg.Add(1)
-		go func(f string) {
+		go func() {
 			defer wg.Done()
-			_ = ast.ExtractSymbols(f, symbolTable)
-		}(file)
-
+			for f := range jobs {
+				s, r, err := p.ParseFile(f)
+				if err != nil {
+					log.Printf("skip %s: %v", f, err)
+					continue
+				}
+				results <- parsed{s, r}
+			}
+		}()
+	}
+	go func() {
+		for _, f := range files {
+			jobs <- f
+		}
+		close(jobs)
 		wg.Wait()
+		close(results)
+	}()
+
+	
+	table := ast.NewSymbolTable()
+	var allSyms []ast.Symbol
+	var allRels []ast.CallRelation
+	for r := range results {
+		for _, s := range r.syms {
+			table.AddSymbol(s)
+		}
+		allSyms = append(allSyms, r.syms...)
+		allRels = append(allRels, r.rels...)
 	}
 
-	// 4. Build Global Symbol-Level Call Graph
-	for _, file := range sourceFiles {
-		_ = ast.BuildSymbolCallGraph(file, symbolTable, symbolG)
+	res := ast.NewResolver(allSyms)
+	symG := graph.NewGraph()
+	unresolvedNames := make(map[string]int)
+	unresolved := 0
+	for _, rel := range allRels {
+		if q, ok := res.Resolve(rel.Caller, rel.Callee); ok {
+			symG.AddEdge(rel.Caller, q)
+		} else {
+			unresolved++
+			unresolvedNames[rel.Callee]++
+		}
 	}
 
 	return &AnalysisResult{
-		FileGraph:   fileG,
-		SymbolGraph: symbolG,
-		SymbolTable: symbolTable,
-		FileCount: len(sourceFiles),
+		FileGraph: fileG, SymbolGraph: symG, SymbolTable: table,
+		FileCount: len(files), Unresolved: unresolved, UnresolvedByName: unresolvedNames,
 	}, nil
 }

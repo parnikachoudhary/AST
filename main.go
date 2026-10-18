@@ -6,9 +6,11 @@ import (
 	"log"
 	"os"
 	"sort"
+	"strings"
 
 	"ast-engine/pkg/ast"
 	"ast-engine/pkg/engine"
+	"ast-engine/pkg/graph"
 )
 
 
@@ -91,25 +93,84 @@ func main() {
 	fmt.Printf("Files: %d | Symbols: %d | Edges: %d | Unresolved calls: %d\n",
 		res.FileCount, len(res.SymbolTable.Symbols), edges, res.Unresolved)
 
-	g := res.SymbolGraph
-	if *symbol != "" {
-		g = g.ExtractSubGraph(*symbol, *depth)
-	}
-
 	if *verbose {
 		printTopUnresolved(res.UnresolvedByName, 10)
 	}
 
+	g := res.SymbolGraph
+	info := buildNodeInfo(res.SymbolTable)
+
+	if *symbol != "" {
+		name, candidates := resolveSymbol(res.SymbolTable, *symbol)
+		if name == "" {
+			if len(candidates) == 0 {
+				fmt.Printf("Symbol %q not found.\n", *symbol)
+			} else {
+				fmt.Printf("Symbol %q not found exactly. Did you mean:\n", *symbol)
+				for _, c := range candidates {
+					fmt.Println("  ", c)
+				}
+			}
+			os.Exit(1)
+		}
+		g = g.ExtractSubGraph(name, *depth)
+		if len(g.AdjacencyList) == 0 {
+			fmt.Printf("%s has no calls in or out.\n", name)
+		}
+	}
+
 	if *out != "" {
-		if len(*out) > 4 && (*out)[len(*out)-4:] == ".dot" {
-			err = g.ExportToDOT(*out)
+		if strings.HasSuffix(*out, ".dot") {
+			err = g.ExportToDOT(*out, info)
 		} else {
-			err = g.ExportToJSON(*out)
+			err = g.ExportToJSON(*out, info)
 		}
 		if err != nil {
 			log.Fatal(err)
 		}
 		fmt.Println("Written:", *out)
 	}
+}
 
+func buildNodeInfo(table *ast.SymbolTable) map[string]graph.NodeInfo {
+	info := make(map[string]graph.NodeInfo)
+	for _, s := range table.Symbols {
+		if s.Type != ast.SymbolFunction {
+			continue
+		}
+		cur, ok := info[s.Name]
+		if !ok || s.SourceFile < cur.File ||
+			(s.SourceFile == cur.File && s.LineNumber < cur.Line) {
+			info[s.Name] = graph.NodeInfo{File: s.SourceFile, Line: s.LineNumber}
+		}
+	}
+	return info
+}
+
+func resolveSymbol(table *ast.SymbolTable, query string) (string, []string) {
+	seen := map[string]bool{}
+	var suffix, similar []string
+	for _, s := range table.Symbols {
+		if s.Type != ast.SymbolFunction || seen[s.Name] {
+			continue
+		}
+		seen[s.Name] = true
+		switch {
+		case s.Name == query:
+			return s.Name, nil
+		case strings.HasSuffix(s.Name, "::"+query):
+			suffix = append(suffix, s.Name)
+		case strings.Contains(s.Name, query):
+			similar = append(similar, s.Name)
+		}
+	}
+	sort.Strings(suffix)
+	sort.Strings(similar)
+	if len(suffix) == 1 {
+		return suffix[0], nil
+	}
+	if len(suffix) > 1 {
+		return "", suffix
+	}
+	return "", similar
 }

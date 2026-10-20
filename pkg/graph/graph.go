@@ -100,41 +100,55 @@ func (g *Graph) ExportToJSON(outputPath string, info map[string]NodeInfo) error 
 	return os.WriteFile(outputPath, jsonData, 0644)
 }
 
-func (g *Graph) ExtractSubGraph(targetNode string, depth int) *Graph {
-	subG := NewGraph()
+func (g *Graph) ExtractSubGraph(target string, depth int) *Graph {
+	sub := NewGraph()
+	sub.AdjacencyList[target] = []string{} 
 
-	visited := make(map[string]bool)
-	var bfs func(curr string, currDepth int)
-
-	bfs = func(curr string, currDepth int) {
-		if currDepth > depth || visited[curr] {
-			return
-		}
-		visited[curr] = true
-
-		// FORWARD EDGES (DOWNSTREAM CALLS)
-		if neighbors, exists := g.AdjacencyList[curr]; exists {
-			for _, neighbor := range neighbors {
-				subG.AddEdge(curr, neighbor)
-				if currDepth < depth {
-					bfs(neighbor, currDepth+1)
-				}
-			}
-		}
-
-		// BACKWARD SEARCH FOR CALLERS (UPSTREAM CALLS)
-		for parent, neighbors := range g.AdjacencyList {
-			for _, child := range neighbors {
-				if child == curr {
-					subG.AddEdge(parent, curr)
-					if currDepth < depth {
-						bfs(parent, currDepth+1)
-					}
-				}
-			}
+	rev := make(map[string][]string)
+	for from, tos := range g.AdjacencyList {
+		for _, to := range tos {
+			rev[to] = append(rev[to], from)
 		}
 	}
 
-	bfs(targetNode, 0)
-	return subG
+	type item struct {
+		name string
+		dist int
+	}
+
+	visited := map[string]bool{target: true}
+	queue := []item{{target, 0}}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		if cur.dist == depth {
+			continue
+		}
+		for _, next := range g.AdjacencyList[cur.name] {
+			sub.AddEdge(cur.name, next)
+			if !visited[next] {
+				visited[next] = true
+				queue = append(queue, item{next, cur.dist + 1})
+			}
+		}
+	}
+	visitedUp := map[string]bool{target: true}
+	queueUp := []item{{target, 0}}
+
+	for len(queueUp) > 0 {
+		cur := queueUp[0]
+		queueUp = queueUp[1:]
+
+		if cur.dist == depth {
+			continue
+		}
+		for _, next := range rev[cur.name] {
+			sub.AddEdge(next, cur.name)
+			if !visitedUp[next] {
+				visitedUp[next] = true
+				queueUp = append(queueUp, item{next, cur.dist + 1})
+			}
+		}
+	}
+	return sub
 }

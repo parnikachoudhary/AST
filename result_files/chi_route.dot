@@ -1,0 +1,33 @@
+digraph CallGraph {
+  node [shape=box, fontname="Helvetica", style=filled, fillcolor="#f4f4f4"];
+  "chi::Context::Reset" [label="chi::Context::Reset\ncontext.go:82"];
+  "chi::Context::RoutePattern" [label="chi::Context::RoutePattern\ncontext.go:147"];
+  "chi::Mux::Get" [label="chi::Mux::Get\nmux.go:155"];
+  "chi::Mux::MethodNotAllowedHandler" [label="chi::Mux::MethodNotAllowedHandler\nmux.go:421"];
+  "chi::Mux::NotFoundHandler" [label="chi::Mux::NotFoundHandler\nmux.go:412"];
+  "chi::Mux::Put" [label="chi::Mux::Put\nmux.go:185"];
+  "chi::Mux::ServeHTTP" [label="chi::Mux::ServeHTTP\nmux.go:63"];
+  "chi::Mux::routeHTTP" [label="chi::Mux::routeHTTP\nmux.go:455"];
+  "chi::endpoints::Value" [label="chi::endpoints::Value\ntree.go:139"];
+  "chi::methodNotAllowedHandler" [label="chi::methodNotAllowedHandler\nmux.go:532"];
+  "chi::node::FindRoute" [label="chi::node::FindRoute\ntree.go:383"];
+  "chi::node::findRoute" [label="chi::node::findRoute\ntree.go:410"];
+  "chi::replaceWildcards" [label="chi::replaceWildcards\ncontext.go:163"];
+  "middleware::WithValue" [label="middleware::WithValue\nmiddleware/value.go:9"];
+  "chi::Context::RoutePattern" -> "chi::replaceWildcards";
+  "chi::Mux::MethodNotAllowedHandler" -> "chi::methodNotAllowedHandler";
+  "chi::Mux::ServeHTTP" -> "chi::Context::Reset";
+  "chi::Mux::ServeHTTP" -> "chi::Mux::Get";
+  "chi::Mux::ServeHTTP" -> "chi::Mux::NotFoundHandler";
+  "chi::Mux::ServeHTTP" -> "chi::Mux::Put";
+  "chi::Mux::ServeHTTP" -> "chi::Mux::ServeHTTP";
+  "chi::Mux::ServeHTTP" -> "chi::endpoints::Value";
+  "chi::Mux::ServeHTTP" -> "middleware::WithValue";
+  "chi::Mux::routeHTTP" -> "chi::Context::RoutePattern";
+  "chi::Mux::routeHTTP" -> "chi::Mux::MethodNotAllowedHandler";
+  "chi::Mux::routeHTTP" -> "chi::Mux::NotFoundHandler";
+  "chi::Mux::routeHTTP" -> "chi::Mux::ServeHTTP";
+  "chi::Mux::routeHTTP" -> "chi::endpoints::Value";
+  "chi::Mux::routeHTTP" -> "chi::node::FindRoute";
+  "chi::node::FindRoute" -> "chi::node::findRoute";
+}

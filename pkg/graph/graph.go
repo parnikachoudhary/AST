@@ -70,6 +70,19 @@ func (g *Graph) sortedNodes() []string {
 	return names
 }
 
+
+func (g *Graph) SortedEdges() []Edge {
+	var edges []Edge
+	for _, n := range g.sortedNodes() {
+		nb := append([]string(nil), g.AdjacencyList[n]...)
+		sort.Strings(nb)
+		for _, to := range nb {
+			edges = append(edges, Edge{From: n, To: to})
+		}
+	}
+	return edges
+}
+
 func (g *Graph) ExportToJSON(outputPath string, info map[string]NodeInfo) error {
 	names := g.sortedNodes()
 

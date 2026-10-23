@@ -12,6 +12,7 @@ const (
 	SymbolStruct   SymbolType = "STRUCT"
 	SymbolClass    SymbolType = "CLASS"
 	SymbolNamespace SymbolType = "NAMESPACE"
+	SymbolInterface SymbolType = "INTERFACE"
 )
 
 type Symbol struct {

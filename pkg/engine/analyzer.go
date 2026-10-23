@@ -20,13 +20,17 @@ type AnalysisResult struct {
 	SymbolTable *ast.SymbolTable
 	FileCount int
 	Unresolved int
-	UnresolvedByName map[string]int
-	
+	ExternalByName  map[string]int
+	AmbiguousByName map[string]int
+
 }
 
 
 func isSourceFile(path string) bool {
 	ext := strings.ToLower(filepath.Ext(path))
+	if ext == ".go" {
+		return !strings.HasSuffix(path, "_test.go")
+	}
 	return ext == ".cpp" || ext == ".hpp" || ext == ".cc" || ext == ".c" || ext == ".h"
 }
 
@@ -43,7 +47,7 @@ func AnalyzeRepo(targetDir string, p ast.Parser, workers int) (*AnalysisResult, 
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", "build", "venv", "node_modules":
+			case ".git", "build", "venv", "node_modules", "testdata":
 				return filepath.SkipDir
 			}
 			return nil
@@ -71,6 +75,16 @@ func AnalyzeRepo(targetDir string, p ast.Parser, workers int) (*AnalysisResult, 
 			defer wg.Done()
 			for f := range jobs {
 				s, r, err := p.ParseFile(f)
+
+				rel, relErr := filepath.Rel(targetDir, f)
+				if relErr != nil {
+					rel = f
+				}
+				rel = filepath.ToSlash(rel)
+				for i := range s {
+					s[i].SourceFile = rel
+				}
+
 				if err != nil {
 					log.Printf("skip %s: %v", f, err)
 					continue
@@ -102,19 +116,24 @@ func AnalyzeRepo(targetDir string, p ast.Parser, workers int) (*AnalysisResult, 
 
 	res := ast.NewResolver(allSyms)
 	symG := graph.NewGraph()
-	unresolvedNames := make(map[string]int)
+	external := make(map[string]int)
+	ambiguous := make(map[string]int)
 	unresolved := 0
 	for _, rel := range allRels {
 		if q, ok := res.Resolve(rel.Caller, rel.Callee); ok {
 			symG.AddEdge(rel.Caller, q)
+			continue
+		}
+		unresolved++
+		if res.Defs(rel.Callee) > 0 {
+			ambiguous[rel.Callee]++
 		} else {
-			unresolved++
-			unresolvedNames[rel.Callee]++
+			external[rel.Callee]++
 		}
 	}
 
 	return &AnalysisResult{
 		FileGraph: fileG, SymbolGraph: symG, SymbolTable: table,
-		FileCount: len(files), Unresolved: unresolved, UnresolvedByName: unresolvedNames,
+		FileCount: len(files), Unresolved: unresolved, ExternalByName: external, AmbiguousByName: ambiguous,
 	}, nil
 }

@@ -7,6 +7,14 @@ type Resolver struct {
 	byShort map[string][]string
 }
 
+func (r *Resolver) Defs(callee string) int {
+	short := callee
+	if i := strings.LastIndex(short, "::"); i >= 0 {
+		short = short[i+2:]
+	}
+	return len(r.byShort[short])
+}
+
 func NewResolver(syms []Symbol) *Resolver {
 	r := &Resolver{exact: map[string]bool{}, byShort: map[string][]string{}}
 	for _, s := range syms {

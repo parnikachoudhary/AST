@@ -7,6 +7,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"ast-engine/pkg/ast"
 	"ast-engine/pkg/engine"
@@ -19,7 +20,7 @@ type countedName struct {
 	Count int
 }
 
-func printTopUnresolved(m map[string]int, n int) {
+func printTopUnresolved(title string, m map[string]int, n int) {
 	var list []countedName
 	for name, count := range m {
 		list = append(list, countedName{name, count})
@@ -36,7 +37,7 @@ func printTopUnresolved(m map[string]int, n int) {
 		list = list[:n]
 	}
 
-	fmt.Println("Top unresolved calls:")
+	fmt.Println(title)
 	if len(list) == 0 {
 		fmt.Println("  (none)")
 		return
@@ -46,22 +47,47 @@ func printTopUnresolved(m map[string]int, n int) {
 	}
 }
 
+func where(info map[string]graph.NodeInfo, name string) string {
+	if ni, ok := info[name]; ok {
+		return fmt.Sprintf("%s (%s:%d)", name, ni.File, ni.Line)
+	}
+	return name
+}
+
 func main() {
 	dir := flag.String("d", "", "C++ repo directory to analyze")
 	file := flag.String("f", "", "single file (prints symbols and calls)")
 	out := flag.String("o", "", "output file: .json or .dot")
 	symbol := flag.String("symbol", "", "extract sub-graph around this symbol")
 	depth := flag.Int("depth", 2, "hops for -symbol")
-	which := flag.String("parser", "treesitter", "treesitter or regex")
+	which := flag.String("parser", "auto", "auto (by file extension), treesitter (C++ only) or regex")
 	verbose := flag.Bool("v", false, "print top unresolved calls")
+	tree := flag.Bool("tree", false, "with -f: print the syntax tree")
 	flag.Parse()
 
-	var p ast.Parser = ast.NewTreeSitterParser()
-	if *which == "regex" {
+	var p ast.Parser
+	switch *which {
+	case "regex":
 		p = ast.NewRegexParser()
+	case "treesitter":
+		p = ast.NewTreeSitterParser()
+	default:
+		p = ast.NewMultiParser()
 	}
 
 	if *file != "" {
+
+		if *tree {
+			out, err := ast.DumpTree(*file)
+			if err != nil {
+				log.Fatal(err)
+			}
+			fmt.Print(out)
+			return
+		}
+
+
+
 		syms, rels, err := p.ParseFile(*file)
 		if err != nil {
 			log.Fatal(err)
@@ -75,26 +101,31 @@ func main() {
 		return
 	}
 
+		
+
 	if *dir == "" {
 		fmt.Println("Usage: go run . -d <repo> [-o out.json|out.dot] [-symbol X -depth N] [-parser regex]")
 		os.Exit(1)
 	}
 
-
+	start := time.Now()
 	res, err := engine.AnalyzeRepo(*dir, p, 4)
+	elapsed := time.Since(start).Round(time.Millisecond)
 	if err != nil {
 		log.Fatal(err)
 	}
+
 
 	edges := 0
 	for _, n := range res.SymbolGraph.AdjacencyList {
 		edges += len(n)
 	}
-	fmt.Printf("Files: %d | Symbols: %d | Edges: %d | Unresolved calls: %d\n",
-		res.FileCount, len(res.SymbolTable.Symbols), edges, res.Unresolved)
+	fmt.Printf("Files: %d | Symbols: %d | Edges: %d | Unresolved calls: %d | Time: %s\n",
+		res.FileCount, len(res.SymbolTable.Symbols), edges, res.Unresolved, elapsed)
 
 	if *verbose {
-		printTopUnresolved(res.UnresolvedByName, 10)
+		printTopUnresolved("Not defined in repo (builtin/library calls):", res.ExternalByName, 10)
+		printTopUnresolved("Ambiguous (defined in several places, tool cannot pick):", res.AmbiguousByName, 10)
 	}
 
 	g := res.SymbolGraph
@@ -114,8 +145,13 @@ func main() {
 			os.Exit(1)
 		}
 		g = g.ExtractSubGraph(name, *depth)
-		if len(g.AdjacencyList) == 0 {
+		edges := g.SortedEdges()
+		if len(edges) == 0 {
 			fmt.Printf("%s has no calls in or out.\n", name)
+		} else if *out == "" {
+			for _, e := range edges {
+				fmt.Printf("  %s  ===>  %s\n", where(info, e.From), where(info, e.To))
+			}
 		}
 	}
 

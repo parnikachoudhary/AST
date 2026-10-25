@@ -28,6 +28,16 @@ type SymbolTable struct {
 	names map[string]bool
 }
 
+type CallKind string
+
+const (
+	CallLegacy CallKind = ""     
+	CallPlain  CallKind = "plain" 
+	CallOnType CallKind = "type" 
+	CallSel    CallKind = "sel" 
+	CallOther  CallKind = "other" 
+)
+
 func NewSymbolTable() *SymbolTable {
 	return &SymbolTable{
 		Symbols: make(map[string]Symbol),
@@ -54,6 +64,8 @@ func (st *SymbolTable) HasSymbol(name string) bool {
 type CallRelation struct {
 	Caller string `json:"caller"`
 	Callee string `json:"callee"`
+	Kind   CallKind `json:"kind,omitempty"`
+	Recv   string   `json:"recv,omitempty"`
 }
 
 type Parser interface {

@@ -126,6 +126,7 @@ func main() {
 	if *verbose {
 		printTopUnresolved("Not defined in repo (builtin/library calls):", res.ExternalByName, 10)
 		printTopUnresolved("Ambiguous (defined in several places, tool cannot pick):", res.AmbiguousByName, 10)
+		printTopUnresolved("Defined in repo, but receiver type unknown (tool cannot pick):", res.UnknownByName, 10)
 	}
 
 	g := res.SymbolGraph

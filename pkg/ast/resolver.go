@@ -5,6 +5,7 @@ import "strings"
 type Resolver struct {
 	exact   map[string]bool
 	byShort map[string][]string
+	packages map[string]bool 
 }
 
 func (r *Resolver) Defs(callee string) int {
@@ -16,8 +17,11 @@ func (r *Resolver) Defs(callee string) int {
 }
 
 func NewResolver(syms []Symbol) *Resolver {
-	r := &Resolver{exact: map[string]bool{}, byShort: map[string][]string{}}
+	r := &Resolver{exact: map[string]bool{}, byShort: map[string][]string{}, packages: map[string]bool{}}
 	for _, s := range syms {
+		if i := strings.Index(s.Name, "::"); i >= 0 {
+			r.packages[s.Name[:i]] = true
+		}
 		if s.Type != SymbolFunction || r.exact[s.Name] {
 			continue
 		}
@@ -64,4 +68,59 @@ func (r *Resolver) Resolve(caller, callee string) (string, bool) {
 		return m[0], true
 	}
 	return "", false
+}
+
+type Outcome int
+
+const (
+	Resolved    Outcome = iota
+	External            
+	Ambiguous           
+	UnknownType        
+)
+
+func firstSegment(name string) string {
+	if i := strings.Index(name, "::"); i >= 0 {
+		return name[:i]
+	}
+	return name
+}
+
+func (r *Resolver) ResolveCall(rel CallRelation) (string, Outcome) {
+	switch rel.Kind {
+	case CallPlain:
+		if q := firstSegment(rel.Caller) + "::" + rel.Callee; r.exact[q] {
+			return q, Resolved
+		}
+		return "", External
+
+	case CallOnType:
+		if q := rel.Recv + "::" + rel.Callee; r.exact[q] {
+			return q, Resolved
+		}
+		return "", External
+
+	case CallSel:
+		if r.packages[rel.Recv] {
+			if q := rel.Recv + "::" + rel.Callee; r.exact[q] {
+				return q, Resolved
+			}
+			return "", External
+		}
+		fallthrough 
+
+	case CallOther:
+		if r.Defs(rel.Callee) > 0 {
+			return "", UnknownType
+		}
+		return "", External
+	}
+
+	if q, ok := r.Resolve(rel.Caller, rel.Callee); ok {
+		return q, Resolved
+	}
+	if r.Defs(rel.Callee) > 0 {
+		return "", Ambiguous
+	}
+	return "", External
 }

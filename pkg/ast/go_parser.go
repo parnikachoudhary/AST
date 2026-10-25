@@ -5,13 +5,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	
 
 	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/golang"
 )
 
-// Go builtin functions and type conversions:
+type GoParser struct{}
+
+func NewGoParser() *GoParser { return &GoParser{} }
+
+// Go ke builtin functions and type conversions: 
 var goBuiltins = map[string]bool{
 	"append": true, "cap": true, "clear": true, "close": true, "copy": true,
 	"delete": true, "len": true, "make": true, "max": true, "min": true,
@@ -21,9 +24,35 @@ var goBuiltins = map[string]bool{
 	"bool": true, "byte": true, "rune": true, "error": true, "any": true,
 }
 
-type GoParser struct{}
+// baseTypeName: 
+func baseTypeName(t *sitter.Node, src []byte) string {
+	if t == nil {
+		return ""
+	}
+	switch t.Type() {
+	case "pointer_type":
+		return baseTypeName(t.NamedChild(0), src)
+	case "type_identifier":
+		return t.Content(src)
+	}
+	return ""
+}
 
-func NewGoParser() *GoParser { return &GoParser{} }
+// typeOfExpr: 
+func typeOfExpr(e *sitter.Node, src []byte) string {
+	if e == nil {
+		return ""
+	}
+	switch e.Type() {
+	case "unary_expression": // &Server{...}
+		return typeOfExpr(e.ChildByFieldName("operand"), src)
+	case "composite_literal": // Server{...}
+		return baseTypeName(e.ChildByFieldName("type"), src)
+	case "type_assertion_expression": // x.(*Server)
+		return baseTypeName(e.ChildByFieldName("type"), src)
+	}
+	return ""
+}
 
 func (p *GoParser) ParseFile(filePath string) ([]Symbol, []CallRelation, error) {
 	src, err := os.ReadFile(filePath)
@@ -45,14 +74,49 @@ func (p *GoParser) ParseFile(filePath string) ([]Symbol, []CallRelation, error) 
 	var relations []CallRelation
 	sourceFile := filepath.Base(filePath)
 
-	pkg := ""         
-	currentFunc := "" 
+	pkg := ""                  
+	currentFunc := ""           
+	vars := map[string]string{} 
+
+	
+	addParams := func(list *sitter.Node) {
+		if list == nil {
+			return
+		}
+		for i := 0; i < int(list.NamedChildCount()); i++ {
+			pd := list.NamedChild(i)
+			if pd.Type() != "parameter_declaration" {
+				continue
+			}
+			tn := baseTypeName(pd.ChildByFieldName("type"), src)
+			if tn == "" {
+				continue
+			}
+			for j := 0; j < int(pd.NamedChildCount()); j++ { 
+				if c := pd.NamedChild(j); c.Type() == "identifier" {
+					vars[c.Content(src)] = pkg + "::" + tn
+				}
+			}
+		}
+	}
 
 	var walk func(n *sitter.Node)
 	walkChildren := func(n *sitter.Node) {
 		for i := 0; i < int(n.ChildCount()); i++ {
 			walk(n.Child(i))
 		}
+	}
+
+
+
+	enterFunc := func(n *sitter.Node, full string) {
+		prevFunc, prevVars := currentFunc, vars
+		currentFunc = full
+		vars = map[string]string{}
+		addParams(n.ChildByFieldName("receiver")) 
+		addParams(n.ChildByFieldName("parameters"))
+		walkChildren(n)
+		currentFunc, vars = prevFunc, prevVars
 	}
 
 	walk = func(n *sitter.Node) {
@@ -63,7 +127,7 @@ func (p *GoParser) ParseFile(filePath string) ([]Symbol, []CallRelation, error) 
 				pkg = c.Content(src)
 			}
 
-		case "function_declaration": 
+		case "function_declaration":
 			if nameNode := n.ChildByFieldName("name"); nameNode != nil {
 				full := pkg + "::" + nameNode.Content(src)
 				symbols = append(symbols, Symbol{
@@ -72,52 +136,31 @@ func (p *GoParser) ParseFile(filePath string) ([]Symbol, []CallRelation, error) 
 					SourceFile: sourceFile,
 					LineNumber: int(n.StartPoint().Row) + 1,
 				})
-				prev := currentFunc
-				currentFunc = full
-
-				walkChildren(n)
-				currentFunc = prev
+				enterFunc(n, full)
 				return
 			}
 
 		case "method_declaration":
-			nameNode := n.ChildByFieldName("name")
-			recvNode := n.ChildByFieldName("receiver")
-
-			if nameNode != nil {
+			if nameNode := n.ChildByFieldName("name"); nameNode != nil {
 				recvType := "Unknown"
-				if recvNode != nil {
-	
-					for i := 0; i < int(recvNode.NamedChildCount()); i++ {
-						child := recvNode.NamedChild(i)
-						
+				if recv := n.ChildByFieldName("receiver"); recv != nil {
+					for i := 0; i < int(recv.NamedChildCount()); i++ {
+						child := recv.NamedChild(i)
 						if child.Type() == "parameter_declaration" {
-							if typeNode := child.ChildByFieldName("type"); typeNode != nil {
-								
-								if typeNode.Type() == "pointer_type" {
-									if coreType := typeNode.NamedChild(0); coreType != nil {
-										recvType = coreType.Content(src)
-									}
-								} else {
-									recvType = typeNode.Content(src)
-								}
+							if tn := baseTypeName(child.ChildByFieldName("type"), src); tn != "" {
+								recvType = tn
 							}
 						}
 					}
 				}
-
 				full := pkg + "::" + recvType + "::" + nameNode.Content(src)
-
 				symbols = append(symbols, Symbol{
 					Name:       full,
 					Type:       SymbolFunction,
 					SourceFile: sourceFile,
 					LineNumber: int(n.StartPoint().Row) + 1,
 				})
-				prev := currentFunc
-				currentFunc = full
-				walkChildren(n)
-				currentFunc = prev
+				enterFunc(n, full)
 				return
 			}
 
@@ -141,18 +184,57 @@ func (p *GoParser) ParseFile(filePath string) ([]Symbol, []CallRelation, error) 
 					})
 				}
 			}
+
+		case "short_var_declaration": // s := &Server{}   OR   rctx, _ := x.(*Context)
+			left := n.ChildByFieldName("left")
+			right := n.ChildByFieldName("right")
+			if left != nil && right != nil && left.NamedChildCount() >= 1 && right.NamedChildCount() == 1 {
+				if name := left.NamedChild(0); name.Type() == "identifier" {
+					if tn := typeOfExpr(right.NamedChild(0), src); tn != "" {
+						vars[name.Content(src)] = pkg + "::" + tn
+					}
+				}
+			}
+
+		case "var_spec": // var s Server
+			nameNode := n.ChildByFieldName("name")
+			typeNode := n.ChildByFieldName("type")
+			if nameNode != nil && typeNode != nil {
+				if tn := baseTypeName(typeNode, src); tn != "" {
+					vars[nameNode.Content(src)] = pkg + "::" + tn
+				}
+			}
+
 		case "call_expression":
 			if currentFunc != "" {
 				if fn := n.ChildByFieldName("function"); fn != nil {
-					callee := fn.Content(src)
-					isBuiltin := fn.Type() == "identifier" && goBuiltins[callee]
-					if fn.Type() == "selector_expression" {
-						if f := fn.ChildByFieldName("field"); f != nil {
-							callee = f.Content(src)
+					switch fn.Type() {
+
+					case "identifier": // foo()
+						name := fn.Content(src)
+						if !goBuiltins[name] {
+							relations = append(relations, CallRelation{
+								Caller: currentFunc, Callee: name, Kind: CallPlain,
+							})
 						}
-					}
-					if !isBuiltin {
-						relations = append(relations, CallRelation{Caller: currentFunc, Callee: callee})
+
+					case "selector_expression": // x.Foo()
+						field := fn.ChildByFieldName("field")
+						operand := fn.ChildByFieldName("operand")
+						if field != nil && operand != nil {
+							rel := CallRelation{Caller: currentFunc, Callee: field.Content(src)}
+							if operand.Type() == "identifier" {
+								name := operand.Content(src)
+								if q, ok := vars[name]; ok {
+									rel.Kind, rel.Recv = CallOnType, q
+								} else {
+									rel.Kind, rel.Recv = CallSel, name
+								}
+							} else {
+								rel.Kind = CallOther
+							}
+							relations = append(relations, rel)
+						}
 					}
 				}
 			}

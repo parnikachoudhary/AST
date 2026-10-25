@@ -22,6 +22,7 @@ type AnalysisResult struct {
 	Unresolved int
 	ExternalByName  map[string]int
 	AmbiguousByName map[string]int
+	UnknownByName map[string]int
 
 }
 
@@ -118,22 +119,27 @@ func AnalyzeRepo(targetDir string, p ast.Parser, workers int) (*AnalysisResult, 
 	symG := graph.NewGraph()
 	external := make(map[string]int)
 	ambiguous := make(map[string]int)
+	unknown := make(map[string]int)
 	unresolved := 0
 	for _, rel := range allRels {
-		if q, ok := res.Resolve(rel.Caller, rel.Callee); ok {
+		q, outcome := res.ResolveCall(rel)
+		if outcome == ast.Resolved {
 			symG.AddEdge(rel.Caller, q)
 			continue
 		}
 		unresolved++
-		if res.Defs(rel.Callee) > 0 {
+		switch outcome {
+		case ast.Ambiguous:
 			ambiguous[rel.Callee]++
-		} else {
+		case ast.UnknownType:
+			unknown[rel.Callee]++
+		default:
 			external[rel.Callee]++
 		}
 	}
 
 	return &AnalysisResult{
 		FileGraph: fileG, SymbolGraph: symG, SymbolTable: table,
-		FileCount: len(files), Unresolved: unresolved, ExternalByName: external, AmbiguousByName: ambiguous,
+		FileCount: len(files), Unresolved: unresolved, ExternalByName: external, AmbiguousByName: ambiguous, UnknownByName: unknown,
 	}, nil
 }

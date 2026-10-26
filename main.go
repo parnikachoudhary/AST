@@ -20,6 +20,16 @@ type countedName struct {
 	Count int
 }
 
+func splitList(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
 func printTopUnresolved(title string, m map[string]int, n int) {
 	var list []countedName
 	for name, count := range m {
@@ -63,6 +73,7 @@ func main() {
 	which := flag.String("parser", "auto", "auto (by file extension), treesitter (C++ only) or regex")
 	verbose := flag.Bool("v", false, "print top unresolved calls")
 	tree := flag.Bool("tree", false, "with -f: print the syntax tree")
+	skipFlag := flag.String("skip", "", "comma-separated folder names to skip, e.g. examples,testdata")
 	flag.Parse()
 
 	var p ast.Parser
@@ -109,7 +120,7 @@ func main() {
 	}
 
 	start := time.Now()
-	res, err := engine.AnalyzeRepo(*dir, p, 4)
+	res, err := engine.AnalyzeRepo(*dir, p, 4, splitList(*skipFlag))
 	elapsed := time.Since(start).Round(time.Millisecond)
 	if err != nil {
 		log.Fatal(err)

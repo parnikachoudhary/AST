@@ -99,6 +99,14 @@ func (r *Resolver) ResolveCall(rel CallRelation) (string, Outcome) {
 			return q, Resolved
 		}
 		return "", External
+	
+	case CallPkg:
+		if r.packages[rel.Recv] { 
+			if q := rel.Recv + "::" + rel.Callee; r.exact[q] {
+				return q, Resolved
+			}
+		}
+		return "", External
 
 	case CallSel:
 		if r.packages[rel.Recv] {

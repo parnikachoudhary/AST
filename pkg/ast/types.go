@@ -36,6 +36,7 @@ const (
 	CallOnType CallKind = "type" 
 	CallSel    CallKind = "sel" 
 	CallOther  CallKind = "other" 
+	CallPkg CallKind = "pkg"
 )
 
 func NewSymbolTable() *SymbolTable {

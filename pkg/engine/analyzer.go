@@ -35,7 +35,16 @@ func isSourceFile(path string) bool {
 	return ext == ".cpp" || ext == ".hpp" || ext == ".cc" || ext == ".c" || ext == ".h"
 }
 
-func AnalyzeRepo(targetDir string, p ast.Parser, workers int) (*AnalysisResult, error) {
+func AnalyzeRepo(targetDir string, p ast.Parser, workers int, skip []string) (*AnalysisResult, error) {
+
+	skipSet := map[string]bool{
+        ".git": true, "build": true, "venv": true,
+        "node_modules": true, "vendor": true, "testdata": true,
+    }
+	for _, s := range skip {
+		skipSet[s] = true
+	}
+
 	fileG, err := parser.ScanDirectoryConcurrent(targetDir)
 	if err != nil {
 		return nil, fmt.Errorf("file scan failed: %w", err)
@@ -47,8 +56,7 @@ func AnalyzeRepo(targetDir string, p ast.Parser, workers int) (*AnalysisResult, 
 			return err
 		}
 		if d.IsDir() {
-			switch d.Name() {
-			case ".git", "build", "venv", "node_modules", "testdata":
+			if path != targetDir && skipSet[d.Name()] {
 				return filepath.SkipDir
 			}
 			return nil

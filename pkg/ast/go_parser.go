@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/golang"
@@ -14,7 +16,7 @@ type GoParser struct{}
 
 func NewGoParser() *GoParser { return &GoParser{} }
 
-// Go ke builtin functions and type conversions: 
+// builtin functions of Go and type conversions: 
 var goBuiltins = map[string]bool{
 	"append": true, "cap": true, "clear": true, "close": true, "copy": true,
 	"delete": true, "len": true, "make": true, "max": true, "min": true,
@@ -22,6 +24,18 @@ var goBuiltins = map[string]bool{
 	"string": true, "int": true, "int32": true, "int64": true, "uint": true,
 	"uint32": true, "uint64": true, "float32": true, "float64": true,
 	"bool": true, "byte": true, "rune": true, "error": true, "any": true,
+}
+
+
+func importName(path string) string {
+	parts := strings.Split(path, "/")
+	last := parts[len(parts)-1]
+	if len(parts) > 1 && len(last) >= 2 && last[0] == 'v' {
+		if _, err := strconv.Atoi(last[1:]); err == nil {
+			last = parts[len(parts)-2]
+		}
+	}
+	return last
 }
 
 // baseTypeName: 
@@ -77,6 +91,7 @@ func (p *GoParser) ParseFile(filePath string) ([]Symbol, []CallRelation, error) 
 	pkg := ""                  
 	currentFunc := ""           
 	vars := map[string]string{} 
+	imports := map[string]bool{} 
 
 	
 	addParams := func(list *sitter.Node) {
@@ -125,6 +140,29 @@ func (p *GoParser) ParseFile(filePath string) ([]Symbol, []CallRelation, error) 
 		case "package_clause":
 			if c := n.NamedChild(0); c != nil {
 				pkg = c.Content(src)
+			}
+
+		case "import_spec":
+			path, alias := "", ""
+			for i := 0; i < int(n.NamedChildCount()); i++ {
+				c := n.NamedChild(i)
+				switch c.Type() {
+				case "interpreted_string_literal", "raw_string_literal":
+					path = strings.Trim(c.Content(src), "\"`")
+				case "package_identifier":
+					alias = c.Content(src)
+				case "dot", "blank_identifier":
+					alias = "_" 
+				}
+			}
+			if path != "" {
+				name := alias
+				if name == "" {
+					name = importName(path)
+				}
+				if name != "_" {
+					imports[name] = true
+				}
 			}
 
 		case "function_declaration":
@@ -227,6 +265,8 @@ func (p *GoParser) ParseFile(filePath string) ([]Symbol, []CallRelation, error) 
 								name := operand.Content(src)
 								if q, ok := vars[name]; ok {
 									rel.Kind, rel.Recv = CallOnType, q
+								} else if imports[name] {
+									rel.Kind, rel.Recv = CallPkg, name
 								} else {
 									rel.Kind, rel.Recv = CallSel, name
 								}

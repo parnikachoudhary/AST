@@ -74,6 +74,7 @@ func main() {
 	verbose := flag.Bool("v", false, "print top unresolved calls")
 	tree := flag.Bool("tree", false, "with -f: print the syntax tree")
 	skipFlag := flag.String("skip", "", "comma-separated folder names to skip, e.g. examples,testdata")
+	find := flag.String("find", "", "list functions whose name contains this text (then use -symbol with the exact name)")
 	flag.Parse()
 
 	var p ast.Parser
@@ -139,6 +140,18 @@ func main() {
 		printTopUnresolved("Ambiguous (defined in several places, tool cannot pick):", res.AmbiguousByName, 10)
 		printTopUnresolved("Defined in repo, but receiver type unknown (tool cannot pick):", res.UnknownByName, 10)
 	}
+
+	if *find != "" {
+	matches := engine.FindSymbols(res, *find, 15)
+	if len(matches) == 0 {
+		fmt.Printf("No function name contains %q.\n", *find)
+		return
+	}
+	for _, m := range matches {
+		fmt.Printf("  %-45s %s:%d   calls %d | called by %d\n", m.Name, m.File, m.Line, m.Calls, m.CalledBy)
+	}
+	return
+}
 
 	g := res.SymbolGraph
 	info := buildNodeInfo(res.SymbolTable)

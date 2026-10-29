@@ -64,6 +64,16 @@ func where(info map[string]graph.NodeInfo, name string) string {
 	return name
 }
 
+func printMatches(ms []engine.Match) {
+	if len(ms) == 0 {
+		fmt.Println("  (none)")
+		return
+	}
+	for _, m := range ms {
+		fmt.Printf("  %-45s %s:%d   calls %d | called by %d\n", m.Name, m.File, m.Line, m.Calls, m.CalledBy)
+	}
+}
+
 func main() {
 	dir := flag.String("d", "", "C++ repo directory to analyze")
 	file := flag.String("f", "", "single file (prints symbols and calls)")
@@ -75,6 +85,7 @@ func main() {
 	tree := flag.Bool("tree", false, "with -f: print the syntax tree")
 	skipFlag := flag.String("skip", "", "comma-separated folder names to skip, e.g. examples,testdata")
 	find := flag.String("find", "", "list functions whose name contains this text (then use -symbol with the exact name)")
+	hubs := flag.Bool("hubs", false, "onboarding view: most-called functions and entry-like functions")
 	flag.Parse()
 
 	var p ast.Parser
@@ -141,17 +152,24 @@ func main() {
 		printTopUnresolved("Defined in repo, but receiver type unknown (tool cannot pick):", res.UnknownByName, 10)
 	}
 
-	if *find != "" {
-	matches := engine.FindSymbols(res, *find, 15)
-	if len(matches) == 0 {
-		fmt.Printf("No function name contains %q.\n", *find)
+	if *hubs {
+		most, entry := engine.Hubs(res, 10)
+		fmt.Println("Most called (the repo's building blocks):")
+		printMatches(most)
+		fmt.Println("\nCalled by nobody here, but they call others (entry points, public API, or functions passed as values):")
+		printMatches(entry)
 		return
 	}
-	for _, m := range matches {
-		fmt.Printf("  %-45s %s:%d   calls %d | called by %d\n", m.Name, m.File, m.Line, m.Calls, m.CalledBy)
+
+	if *find != "" {
+		matches := engine.FindSymbols(res, *find, 15)
+		if len(matches) == 0 {
+			fmt.Printf("No function name contains %q.\n", *find)
+			return
+		}
+		printMatches(matches)
+		return
 	}
-	return
-}
 
 	g := res.SymbolGraph
 	info := buildNodeInfo(res.SymbolTable)

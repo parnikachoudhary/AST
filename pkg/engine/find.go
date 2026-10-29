@@ -59,3 +59,35 @@ func FindSymbols(res *AnalysisResult, text string, limit int) []Match {
 	}
 	return out
 }
+
+// Hubs: mostCalled(CALLED MOST OF THE TIMES) & entryLike(NO ONE CALLS THEM, BUT THEY CALL OTHERS)
+func Hubs(res *AnalysisResult, n int) (mostCalled, entryLike []Match) {
+	all := FindSymbols(res, "", 1<<30) 
+
+	mostCalled = append(mostCalled, all...)
+	sort.Slice(mostCalled, func(i, j int) bool {
+		if mostCalled[i].CalledBy != mostCalled[j].CalledBy {
+			return mostCalled[i].CalledBy > mostCalled[j].CalledBy
+		}
+		return mostCalled[i].Name < mostCalled[j].Name
+	})
+	if len(mostCalled) > n {
+		mostCalled = mostCalled[:n]
+	}
+
+	for _, m := range all {
+		if m.CalledBy == 0 && m.Calls > 0 {
+			entryLike = append(entryLike, m)
+		}
+	}
+	sort.Slice(entryLike, func(i, j int) bool {
+		if entryLike[i].Calls != entryLike[j].Calls {
+			return entryLike[i].Calls > entryLike[j].Calls
+		}
+		return entryLike[i].Name < entryLike[j].Name
+	})
+	if len(entryLike) > n {
+		entryLike = entryLike[:n]
+	}
+	return
+}

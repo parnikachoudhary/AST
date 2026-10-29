@@ -36,6 +36,24 @@ func TestFindSymbols(t *testing.T) {
 	if _, ok := by["chi::unrelated"]; ok {
 		t.Errorf("unrelated should not match")
 	}
-	
+}
 
+func TestHubs(t *testing.T) {
+	table := ast.NewSymbolTable()
+	for _, n := range []string{"a", "b", "c", "d"} {
+		table.AddSymbol(ast.Symbol{Name: n, Type: ast.SymbolFunction, SourceFile: "f.go", LineNumber: 1})
+	}
+	g := graph.NewGraph()
+	g.AddEdge("a", "c")
+	g.AddEdge("b", "c")
+	g.AddEdge("a", "d")
+	res := &AnalysisResult{SymbolGraph: g, SymbolTable: table}
+
+	most, entry := Hubs(res, 10)
+	if most[0].Name != "c" || most[0].CalledBy != 2 {
+		t.Errorf("most called should be c (2), got %v", most[0])
+	}
+	if len(entry) != 2 || entry[0].Name != "a" || entry[1].Name != "b" {
+		t.Errorf("entry-like should be a then b, got %v", entry)
+	}
 }

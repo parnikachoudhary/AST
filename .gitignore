@@ -1,0 +1,5 @@
+*.exe
+venv/
+__pycache__/
+.env
+result_files/

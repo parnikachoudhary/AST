@@ -1,8 +1,0 @@
-digraph CallGraph {
-  node [shape=box, fontname="Helvetica", style=filled, fillcolor="#f4f4f4"];
-  "Perimeter" -> "areaSquare";
-  "calcAll" -> "Perimeter";
-  "getBufferSize" -> "calculateHash";
-  "processData" -> "getBufferSize";
-  "main" -> "processData";
-}

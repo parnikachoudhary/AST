@@ -1,8 +1,0 @@
-digraph CallGraph {
-  node [shape=box, fontname="Helvetica", style=filled, fillcolor="#f4f4f4"];
-  "Engine::Physics::Initialize" -> "Engine::Physics::SetupWorld";
-  "main" -> "Engine::Physics::Initialize";
-  "main" -> "processData";
-  "getBufferSize" -> "calculateHash";
-  "processData" -> "getBufferSize";
-}

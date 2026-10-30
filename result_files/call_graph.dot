@@ -1,7 +1,0 @@
-digraph CallGraph {
-  node [shape=box, fontname="Helvetica", style=filled, fillcolor="#f4f4f4"];
-  "Initialize" -> "SetupWorld";
-  "getBufferSize" -> "calculateHash";
-  "processData" -> "getBufferSize";
-  "main" -> "processData";
-}

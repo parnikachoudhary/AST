@@ -1,8 +1,0 @@
-digraph CallGraph {
-  node [shape=box, fontname="Helvetica", style=filled, fillcolor="#f4f4f4"];
-  "Engine::Physics::Initialize" [label="Engine::Physics::Initialize\nedge_cases.cpp:4"];
-  "main" [label="main\nedge_cases.cpp:11"];
-  "processData" [label="processData\nmain.cpp:16"];
-  "main" -> "Engine::Physics::Initialize";
-  "main" -> "processData";
-}

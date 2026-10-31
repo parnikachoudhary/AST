@@ -1,0 +1,10 @@
+digraph CallGraph {
+  node [shape=box, fontname="Helvetica", style=filled, fillcolor="#f4f4f4"];
+  "chi::Context::RoutePattern" [label="chi::Context::RoutePattern\ncontext.go:147"];
+  "chi::Mux::MethodNotAllowedHandler" [label="chi::Mux::MethodNotAllowedHandler\nmux.go:421"];
+  "chi::Mux::NotFoundHandler" [label="chi::Mux::NotFoundHandler\nmux.go:412"];
+  "chi::Mux::routeHTTP" [label="chi::Mux::routeHTTP\nmux.go:455"];
+  "chi::Mux::routeHTTP" -> "chi::Context::RoutePattern";
+  "chi::Mux::routeHTTP" -> "chi::Mux::MethodNotAllowedHandler";
+  "chi::Mux::routeHTTP" -> "chi::Mux::NotFoundHandler";
+}

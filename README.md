@@ -5,12 +5,16 @@
 
 ## Why I built this
 
+When I first started exploring large open-source repositories, I found it difficult to understand where to begin. Thousands of files, unfamiliar function relationships, and complex execution paths made it hard to identify which parts of the codebase were worth investigating.
 
-When I first opened large open-source repositories, I was overwhelmed: thousands of files, complex execution paths, and zero clarity on where execution actually begins. Preparing for open-source programs like GSoC (focused on Backend and Cloud-Native systems), I realized I needed a tool that solves the fundamental onboarding problem every newcomer faces: where do I start reading?
+While preparing for open-source programs like GSoC, particularly in Backend and Cloud-Native systems, I wanted a better way to approach this problem: Where should I start reading, and how are the functions connected?
 
-To bridge this gap, I built AST Codebase Mapper—learning Go alongside deep compiler concepts to implement it. This is v0.1. It extracts structure-aware call graphs from production Go and C++ codebases, transparently surfaces unresolved resolution boundaries, and explicitly documents its execution limits alongside its core capabilities.
+That led me to build AST Codebase Mapper. I developed it while learning Go, working with Tree-sitter, and exploring how syntax trees can be used to understand source code.
 
-## What it does
+The project currently extracts function-level call graphs from Go and C++ code. I've tested its Go support on the go-chi/chi repository and its C++ support on smaller sample projects.
+
+This is v0.1: an attempt to make unfamiliar codebases easier to explore, while being transparent about unresolved calls and the limitations of static analysis.
+
 
 ## What it does
 
@@ -35,7 +39,6 @@ If `go build` fails with a CGo error, the C compiler is the first thing to check
 ```
 git clone https://github.com/parnikachoudhary/AST.git
 cd AST
-cd ast-engine
 go build -o ast-engine .        # Linux / macOS
 go build -o ast-engine.exe .    # Windows
 ```

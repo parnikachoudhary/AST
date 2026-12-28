@@ -59,6 +59,7 @@ The commands below use `go run .` from the project folder. After building, you c
 
 | Flag | Meaning |
 |---|---|
+| `-version` (or `--version`) | Print version and supported languages, then exit |
 | `-d` | Repository directory to analyze |
 | `-f` | Single file: print its symbols and calls |
 | `-tree` | With `-f`: print the tree-sitter syntax tree |

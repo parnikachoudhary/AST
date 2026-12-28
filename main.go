@@ -86,7 +86,13 @@ func main() {
 	skipFlag := flag.String("skip", "", "comma-separated folder names to skip, e.g. examples,testdata")
 	find := flag.String("find", "", "list functions whose name contains this text (then use -symbol with the exact name)")
 	hubs := flag.Bool("hubs", false, "onboarding view: most-called functions and entry-like functions")
+	version := flag.Bool("version", false, "print version and supported languages")
 	flag.Parse()
+
+	if *version {
+		fmt.Println("AST Codebase Mapper v0.1.0 (supported: Go, C++)")
+		return
+	}
 
 	var p ast.Parser
 	switch *which {
